@@ -1,0 +1,17 @@
+{
+  "standard": {
+    "productRoot": "\\\\10.1.1.245\\Product Database",
+    "materialRoot": "\\\\10.1.1.245\\materials library",
+    "kbeRoot": "\\\\10.1.1.245\\Knowledge & Experience Base",
+    "aiTrainCore": "\\\\10.1.1.245\\ai\\TrainCore"
+  },
+  "research": {
+    "productRoot": "\\\\10.1.1.245\\Product Database",
+    "materialRoot": "\\\\10.1.1.245\\materials library",
+    "kbeRoot": "\\\\10.1.1.245\\Knowledge & Experience Base",
+    "aiTrainCore": "\\\\10.1.1.245\\ai\\TrainCore"
+  },
+  "feedback": {
+    "root": "\\\\10.1.1.245\\Product Database\\Feedback"
+  }
+}

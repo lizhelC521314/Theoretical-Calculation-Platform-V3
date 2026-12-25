@@ -1,0 +1,18 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const dir = __dirname;
+const png = fs.readFileSync(path.join(dir, 'icon-256.png'));
+const head = Buffer.alloc(22);
+head.writeUInt16LE(0, 0);
+head.writeUInt16LE(1, 2);
+head.writeUInt16LE(1, 4);
+head.writeUInt8(0, 6);
+head.writeUInt8(0, 7);
+head.writeUInt8(0, 8);
+head.writeUInt8(0, 9);
+head.writeUInt16LE(1, 10);
+head.writeUInt16LE(32, 12);
+head.writeUInt32LE(png.length, 14);
+head.writeUInt32LE(22, 18);
+fs.writeFileSync(path.join(dir, 'icon.ico'), Buffer.concat([head, png]));
+console.log('icon.ico generated');

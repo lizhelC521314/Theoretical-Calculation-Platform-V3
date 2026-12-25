@@ -1,0 +1,56 @@
+{
+  "_comment": "Abaqus 模态自动分析配置。路径可用 / 或 \\\\。criterion.value_hz 必须由操作员填写，未填写时报告不出结论。",
+  "input_inp": "D:/auto_modal/work/model_c3d10.inp",
+  "work_dir": "D:/auto_modal/work",
+  "upgrade": {
+    "enabled": false,
+    "from_type": "C3D4",
+    "to_type": "C3D10",
+    "strategy": "abaqus_first",
+    "hypermesh_fallback": true,
+    "node_gate": "created_nodes == input_nodes + unique_edges",
+    "midside": "edge_midpoint (INP 无几何，不做曲面投影)",
+    "coord_decimals": 7
+  },
+  "quality": {
+    "aspect_ratio": {"warn": 10.0, "fail": 20.0},
+    "jacobian_ratio": {"good": 3.0, "warn": 10.0},
+    "min_face_angle_deg": {"fail": 10.0},
+    "distortion": {"rebuild": 0.05, "warn": 0.10},
+    "thickness_layers": {"fail": 2, "mode": "report_only", "status": "not_evaluated"}
+  },
+  "modal": {
+    "step_name": "Modal",
+    "eigen_solver": "LANCZOS",
+    "num_eigen": 12,
+    "min_eigen": 0.0,
+    "normalization": "MASS",
+    "filter_min_hz": 1.0,
+    "required_modes": 4,
+    "retry_num_eigen": 12
+  },
+  "job": {
+    "name": "MODAL_AUTO",
+    "cpus": 32,
+    "mp_mode": "THREADS",
+    "timeout_minutes": 600
+  },
+  "criterion": {
+    "mode": 1,
+    "operator": ">=",
+    "value_hz": null,
+    "note": "无需频率判据；报告只列 >filter_min_hz 后的前 required_modes 阶模态"
+  },
+  "report": {
+    "template": "D:/auto_modal/长城 B08 空滤器模态分析报告-V2-20261126.pptx",
+    "output": "D:/auto_modal/work/modal_report.pptx",
+    "title": "长城B08空滤器模态分析报告",
+    "project": "长城 B08 空滤器",
+    "project_code": "B08",
+    "designer": "",
+    "reviewer": "",
+    "version": "",
+    "analyst": "",
+    "date": "auto"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "beste-quotation",
+  "productName": "BESTE报价系统",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BESTE 产品零部件成本加成报价系统",
+  "author": "BESTE",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "concurrently -k \"vite\" \"wait-on tcp:5184 && electron .\"",
+    "dev:web": "vite",
+    "typecheck": "tsc --noEmit",
+    "build:web": "tsc --noEmit && vite build",
+    "build": "npm run build:web && electron-builder --config electron-builder.config.cjs --dir && node electron/setExeResources.cjs && electron-builder --config electron-builder.config.cjs --prepackaged release/win-unpacked"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "concurrently": "^9.0.1",
+    "electron": "^32.2.0",
+    "electron-builder": "^25.0.5",
+    "exceljs": "^4.4.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.6.2",
+    "vite": "^5.4.8",
+    "wait-on": "^8.0.1"
+  }
+}

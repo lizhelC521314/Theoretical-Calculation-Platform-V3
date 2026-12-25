@@ -1,0 +1,59 @@
+# === 依赖 ===
+node_modules/
+.pnp/
+.pnp.js
+
+# === 构建产物 ===
+dist/
+release/
+release-standard/
+out/
+backup/
+*.log
+*.tmp
+
+# === Vite / TS ===
+.vite/
+*.tsbuildinfo
+
+# === Electron ===
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# === IDE / Editor ===
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# === OS ===
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# === 数据文件（不在源码中） ===
+公式梳理/*_extracted/
+公式梳理/*-unz/
+公式梳理/*.zip
+公式梳理/~$*
+公式梳理/*.pdf
+.trae-html-share-packages/
+测试数据/
+测试文档/
+
+# === 临时调试文件（不入库） ===
+.tmp-pdf-test.out.txt
+_extract_docx.py
+_fmea_plan_extracted.txt
+tmp_*.py
+tmp_*.txt
+__pycache__/
+reports/ai-calibration/
+prototype/ai-formula-optimize.html
+原型图/
+资料/
+~$*
+*.docx.bak
