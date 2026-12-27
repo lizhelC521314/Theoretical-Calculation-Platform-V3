@@ -3,6 +3,7 @@ import type { MouseEvent as ReactMouseEvent } from 'react';
 import { api, type CtrUser } from '@app/api';
 import { BRAND } from '../branding';
 import { EDITION_LABEL, IS_MATERIAL_STANDARD } from '../edition';
+import { resolveJobRole } from '../roles';
 import { LoginPage } from '../pages/LoginPage';
 import { clearUnsaved, isUnsaved, runSaveHandler } from '../unsaved';
 
@@ -211,7 +212,7 @@ export function MaterialApp() {
           <div className="topbar-title">{PAGE_TITLE[page]}</div>
           <div className="topbar-user">
             <span className="tu-name">{user.displayName || user.username}</span>
-            <span className="tu-role">{user.role === 'admin' ? '管理员' : '工程师'}</span>
+            <span className="tu-role">{resolveJobRole(user)}</span>
             <button className="btn-link" onClick={requestLogout}>退出登录</button>
           </div>
         </header>

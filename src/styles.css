@@ -3373,6 +3373,65 @@ select {
 }
 @media (max-width: 900px) { .mat-detail-curves { grid-template-columns: 1fr; } }
 
+/* ---------- 材料数据处理（拉伸曲线换算） ---------- */
+.tp-card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.tp-card > h3 {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  color: var(--blue-dark);
+}
+.tp-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.tp-warn-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: #92400e;
+}
+.tp-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.tp-candidate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.tp-replace-table {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.tp-replace-table th,
+.tp-replace-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.tp-replace-table th {
+  color: var(--text-2);
+  font-weight: 600;
+  background: #f8fafc;
+}
+
 /* ===== 检索页：三栏预览 ===== */
 .mat-preview-3col {
   display: grid;
@@ -8775,3 +8834,628 @@ button.fmea-kpi-id:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============ CAE 任务管理 ============ */
+.cae-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cae-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cae-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #fff;
+  color: #46586d;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.cae-tab:hover {
+  border-color: #b9cff3;
+  color: var(--blue-dark);
+}
+.cae-tab.active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+.cae-tab-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.08);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+.cae-tab.active .cae-tab-count {
+  background: rgba(255, 255, 255, 0.24);
+}
+.cae-toolbar-actions {
+  display: flex;
+  gap: 8px;
+}
+.cae-notice {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #eef8ee;
+  color: #2f7d32;
+  font-size: 12.5px;
+}
+.cae-empty {
+  padding: 40px 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.cae-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  background: #fff;
+}
+.cae-table th,
+.cae-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+.cae-table th {
+  background: #f5f8fc;
+  color: #5b6d82;
+  font-weight: 600;
+}
+.cae-table tbody tr {
+  cursor: pointer;
+}
+.cae-table tbody tr:hover {
+  background: #f7fbff;
+}
+.cae-table input {
+  width: 100%;
+  min-width: 90px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.cae-code {
+  font-family: Consolas, monospace;
+  color: #2e5a8e;
+}
+.cae-row-action {
+  text-align: right;
+}
+.cae-status {
+  padding: 1px 8px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  background: #eef1f5;
+  color: #6b7a8c;
+}
+.cae-status.ok {
+  background: #e8f2e8;
+  color: #2f7d32;
+}
+.cae-status.warn {
+  background: #fff4e0;
+  color: #a8690a;
+}
+.cae-status.blue {
+  background: #eaf2fd;
+  color: #2e5a8e;
+}
+.cae-status.danger {
+  background: #fdecec;
+  color: #b3261e;
+}
+.cae-status.muted {
+  background: #f2f2f2;
+  color: #8b8b8b;
+}
+.cae-modal {
+  width: min(920px, 94vw);
+}
+.cae-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.cae-modal-head h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--blue-dark);
+}
+.cae-modal-body {
+  padding: 14px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cae-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--border);
+}
+.cae-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.cae-form-grid .field {
+  margin: 0;
+}
+.cae-analysis-editor {
+  margin: 14px 0;
+}
+.cae-analysis-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.cae-analysis-item {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fbfcfe;
+}
+.cae-analysis-item-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.cae-analysis-item-head > span {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.cae-analysis-item-head > select {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+}
+.cae-demand-extra {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.cae-demand-extra > summary {
+  margin-bottom: 12px;
+  color: var(--blue-dark);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.cae-demand-extra[open] > summary {
+  margin-bottom: 14px;
+}
+.field select,
+.field textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: #fff;
+  font-family: inherit;
+}
+.field select:focus,
+.field textarea:focus {
+  outline: none;
+  border-color: var(--blue);
+}
+.cae-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: #46586d;
+}
+.cae-detail-sub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+.cae-detail-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+.cae-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+.cae-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cae-kv span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.cae-kv b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-all;
+}
+.cae-kv-wide {
+  grid-column: 1 / -1;
+}
+.cae-path {
+  font-family: Consolas, monospace;
+  font-weight: 400;
+  font-size: 12px;
+  color: #2e5a8e;
+}
+.cae-section {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cae-section h4 {
+  margin: 0;
+  font-size: 13px;
+  color: var(--blue-dark);
+}
+.cae-progress-list {
+  display: flex;
+  flex-direction: column;
+}
+.cae-progress-step {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 7px 0 12px;
+  color: #20242a;
+}
+.cae-progress-step:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 14px;
+  top: 36px;
+  bottom: -2px;
+  width: 2px;
+  background: currentColor;
+  opacity: 0.25;
+}
+.cae-progress-step.done {
+  color: #16794c;
+}
+.cae-progress-step.overdue {
+  color: #c43434;
+}
+.cae-progress-dot {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  display: grid;
+  place-items: center;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  z-index: 1;
+}
+.cae-progress-step.current .cae-progress-dot {
+  background: currentColor;
+  color: #fff;
+}
+.cae-progress-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  font-size: 12px;
+}
+.cae-progress-title {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.cae-progress-status {
+  font-size: 12px;
+  font-weight: 600;
+}
+.cae-progress-status.pending {
+  color: #20242a;
+}
+.cae-progress-status.done {
+  color: #16794c;
+}
+.cae-progress-status.overdue {
+  color: #c43434;
+}
+.cae-progress-action,
+.cae-progress-accept {
+  margin-top: 6px;
+}
+.cae-progress-accept {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #20242a;
+}
+.cae-progress-warning {
+  margin-top: 5px;
+  color: #c43434;
+}
+.cae-criteria {
+  margin: 0;
+  font-size: 12.5px;
+  color: #46586d;
+}
+.cae-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cae-inline input:not([type='file']) {
+  flex: 1 1 220px;
+  min-width: 160px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+.cae-inline select {
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 12.5px;
+  background: #fff;
+}
+.cae-report-form,
+.cae-review-form,
+.cae-accept-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+.cae-review-list,
+.cae-audit {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cae-review-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+.cae-review-node {
+  font-weight: 600;
+  color: var(--blue-dark);
+}
+.cae-decision {
+  padding: 0 7px;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 17px;
+  background: #e8f2e8;
+  color: #2f7d32;
+}
+.cae-decision.conditional {
+  background: #fff4e0;
+  color: #a8690a;
+}
+.cae-decision.reject {
+  background: #fdecec;
+  color: #b3261e;
+}
+.cae-review-by {
+  color: #46586d;
+}
+.cae-review-at,
+.cae-audit-at {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.cae-review-opinion {
+  flex: 0 0 100%;
+  padding-left: 8px;
+  border-left: 2px solid var(--border);
+  color: #46586d;
+  font-size: 12px;
+}
+.cae-audit li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #46586d;
+}
+.cae-audit-action {
+  font-weight: 600;
+  color: var(--text);
+}
+.cae-audit-note {
+  color: var(--muted);
+}
+@media (max-width: 900px) {
+  .cae-kv-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cae-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* CAE 工作量视图 */
+.cae-wl-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+}
+.cae-wl-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #46586d;
+}
+.cae-wl-field input {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+.cae-wl-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.cae-wl-total {
+  font-weight: 700;
+  color: var(--blue-dark);
+}
+.cae-wl-note {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.cae-table select {
+  min-width: 96px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  background: #fff;
+}
+.cae-position-modal {
+  width: min(620px, 94vw);
+}
+
+/* CAE 指标看板 */
+.cae-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+.cae-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #fff;
+}
+.cae-kpi-label {
+  font-size: 11.5px;
+  color: #46586d;
+}
+.cae-kpi-value {
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--blue-dark);
+}
+.cae-kpi-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+.cae-metrics-sum {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: #46586d;
+}
+.cae-metrics-na {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 11.5px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+.cae-metrics-na b {
+  color: #46586d;
+  font-weight: 600;
+}
+
+/* CAE 检查清单（附表 9/10/11） */
+.cae-check-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: #46586d;
+}
+.cae-check-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cae-check-list label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cae-check-list select {
+  min-width: 88px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  background: #fff;
+}
+.cae-review-tag {
+  margin-left: 8px;
+  font-size: 11px;
+  color: #b45309;
+}
+

@@ -345,12 +345,30 @@ function normalizeFmeaScopes(input) {
   return out;
 }
 
+// 岗位角色（与渲染层 src/roles.ts 保持同一套取值）
+// 仅 CAE室主任映射为 admin，其余映射为 engineer
+const JOB_ROLES = ['技术部长', '技术总工', 'CAE室主任', '产品工程师', 'CAE工程师'];
+
+/** 推导岗位角色：旧账号缺字段时管理员视为 CAE室主任，其余视为 CAE工程师 */
+function resolveJobRole(u) {
+  if (u && JOB_ROLES.includes(u.jobRole)) return u.jobRole;
+  return u && u.role === 'admin' ? 'CAE室主任' : 'CAE工程师';
+}
+
+/** 岗位角色 → 账号管理级别 */
+function legacyRoleOf(jobRole) {
+  return jobRole === 'CAE室主任' ? 'admin' : 'engineer';
+}
+
 function publicUser(u) {
   return {
     id: u.id,
     username: u.username,
     displayName: u.displayName,
     role: u.role,
+    jobRole: resolveJobRole(u),
+    /** 暂停后无法登录 */
+    suspended: !!u.suspended,
     fmeaRole: resolveFmeaRole(u),
     clearance: resolveClearance(u),
     // 项目 / 产线范围（空数组 = 不限）
@@ -371,6 +389,7 @@ function saveSession(u) {
     username: pub.username,
     displayName: pub.displayName,
     role: pub.role,
+    jobRole: pub.jobRole,
     fmeaRole: pub.fmeaRole,
     clearance: pub.clearance,
     fmeaScopes: pub.fmeaScopes,
@@ -388,9 +407,21 @@ ipcMain.handle('auth:register', (_e, payload) => {
   const username = String(payload.username || '').trim();
   const password = String(payload.password || '');
   const displayName = String(payload.displayName || username).trim();
+  const jobRole = String(payload.jobRole || '').trim();
+  const firstUser = store.get().users.length === 0;
 
   if (username.length < 3) return { ok: false, message: '用户名至少 3 个字符' };
   if (password.length < 6) return { ok: false, message: '密码至少 6 个字符' };
+  if (!JOB_ROLES.includes(jobRole)) return { ok: false, message: '请选择岗位角色' };
+  // 首个账号必须为 CAE室主任，避免初始化后无人可管理系统
+  if (firstUser && jobRole !== 'CAE室主任') {
+    return { ok: false, message: '首次初始化必须创建 CAE室主任 账号' };
+  }
+  // CAE室主任 拥有管理员权限：仅在尚无室主任账号时允许自助注册，之后须由室主任在设置页指定
+  if (!firstUser && jobRole === 'CAE室主任'
+    && store.get().users.some((u) => resolveJobRole(u) === 'CAE室主任')) {
+    return { ok: false, message: 'CAE室主任 账号已存在，请联系室主任在设置页调整角色' };
+  }
   if (store.get().users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
     return { ok: false, message: '该用户名已存在' };
   }
@@ -400,7 +431,8 @@ ipcMain.handle('auth:register', (_e, payload) => {
     username,
     displayName,
     passwordHash: bcrypt.hashSync(password, 10),
-    role: store.get().users.length === 0 ? 'admin' : 'engineer',
+    role: legacyRoleOf(jobRole),
+    jobRole,
     createdAt: new Date().toISOString(),
     lastLoginAt: null,
   };
@@ -418,6 +450,7 @@ ipcMain.handle('auth:login', (_e, payload) => {
   const user = store.get().users.find((u) => u.username.toLowerCase() === username.toLowerCase());
   if (!user) return { ok: false, message: '用户名或密码错误' };
   if (!bcrypt.compareSync(password, user.passwordHash)) return { ok: false, message: '用户名或密码错误' };
+  if (user.suspended) return { ok: false, message: '账号已暂停，请联系 CAE室主任' };
   user.lastLoginAt = new Date().toISOString();
   store.persist();
   saveSession(user);
@@ -482,6 +515,132 @@ ipcMain.handle('auth:updateFmeaProfile', (_e, payload) => {
     store.persist();
   }
   return { ok: true, user: publicUser(user) };
+});
+
+/** 账号操作留痕（写入数据根审计，保留最近 1000 条） */
+function pushAccountAudit(actor, target, action, before, after) {
+  const data = store.get();
+  if (!Array.isArray(data.fmeaAudit)) data.fmeaAudit = [];
+  data.fmeaAudit.push({
+    at: new Date().toISOString(),
+    by: String((actor && actor.username) || ''),
+    target: String(target || ''),
+    action,
+    before: before || {},
+    after: after || {},
+  });
+  if (data.fmeaAudit.length > 1000) data.fmeaAudit.splice(0, data.fmeaAudit.length - 1000);
+}
+
+/** 修改用户信息与岗位角色（仅 CAE室主任）；修改后该账号须重新登录 */
+ipcMain.handle('auth:updateUser', (_e, payload) => {
+  const actor = store.get().currentUser;
+  if (!actor || actor.role !== 'admin') return { ok: false, message: '仅 CAE室主任 可修改用户' };
+  const name = String((payload && payload.username) || '').trim();
+  const jobRole = String((payload && payload.jobRole) || '').trim();
+  const displayName = String((payload && payload.displayName) || '').trim();
+  if (!name) return { ok: false, message: '请指定要修改的用户' };
+  if (!JOB_ROLES.includes(jobRole)) return { ok: false, message: '岗位角色不合法' };
+  const user = store.get().users.find((u) => u.username.toLowerCase() === name.toLowerCase());
+  if (!user) return { ok: false, message: '用户不存在' };
+  // 不能把最后一个室主任降级，否则无人能维护权限
+  if (resolveJobRole(user) === 'CAE室主任' && jobRole !== 'CAE室主任'
+    && store.get().users.filter((u) => resolveJobRole(u) === 'CAE室主任').length <= 1) {
+    return { ok: false, message: '至少保留一个 CAE室主任 账号' };
+  }
+  const before = { displayName: user.displayName, jobRole: resolveJobRole(user) };
+  if (displayName) user.displayName = displayName;
+  user.jobRole = jobRole;
+  user.role = legacyRoleOf(jobRole);
+  pushAccountAudit(actor, user.username, '账号修改', before, {
+    displayName: user.displayName,
+    jobRole,
+  });
+  const self = String(actor.username || '').toLowerCase() === user.username.toLowerCase();
+  if (self) saveSession(user);
+  else store.persist();
+  return { ok: true, user: publicUser(user), reloginRequired: true };
+});
+
+/** 暂停 / 启用账号（仅 CAE室主任）；暂停后无法登录 */
+ipcMain.handle('auth:setUserStatus', (_e, payload) => {
+  const actor = store.get().currentUser;
+  if (!actor || actor.role !== 'admin') return { ok: false, message: '仅 CAE室主任 可暂停或启用账号' };
+  const name = String((payload && payload.username) || '').trim();
+  const suspended = !!(payload && payload.suspended);
+  if (!name) return { ok: false, message: '请指定要操作的账号' };
+  const user = store.get().users.find((u) => u.username.toLowerCase() === name.toLowerCase());
+  if (!user) return { ok: false, message: '用户不存在' };
+  if (String(actor.username || '').toLowerCase() === user.username.toLowerCase()) {
+    return { ok: false, message: '不能暂停当前登录账号' };
+  }
+  const before = { suspended: !!user.suspended };
+  user.suspended = suspended;
+  pushAccountAudit(actor, user.username, suspended ? '账号暂停' : '账号启用', before, { suspended });
+  store.persist();
+  return { ok: true, user: publicUser(user), reloginRequired: true };
+});
+
+/** 重置指定账号密码（仅 CAE室主任）；重置后该账号须重新登录 */
+ipcMain.handle('auth:adminResetPassword', (_e, payload) => {
+  const actor = store.get().currentUser;
+  if (!actor || actor.role !== 'admin') return { ok: false, message: '仅 CAE室主任 可重置密码' };
+  const name = String((payload && payload.username) || '').trim();
+  const newPassword = String((payload && payload.newPassword) || '');
+  if (!name) return { ok: false, message: '请指定要重置密码的账号' };
+  if (newPassword.length < 6) return { ok: false, message: '密码至少 6 个字符' };
+  const user = store.get().users.find((u) => u.username.toLowerCase() === name.toLowerCase());
+  if (!user) return { ok: false, message: '用户不存在' };
+  user.passwordHash = bcrypt.hashSync(newPassword, 10);
+  pushAccountAudit(actor, user.username, '重置密码', {}, { resetBy: actor.username });
+  store.persist();
+  return { ok: true, reloginRequired: true };
+});
+
+/** 本人修改密码；修改后须重新登录 */
+ipcMain.handle('auth:changePassword', (_e, payload) => {
+  const actor = store.get().currentUser;
+  if (!actor) return { ok: false, message: '请先登录' };
+  const oldPassword = String((payload && payload.oldPassword) || '');
+  const newPassword = String((payload && payload.newPassword) || '');
+  if (newPassword.length < 6) return { ok: false, message: '新密码至少 6 个字符' };
+  const user = store.get().users.find((u) => u.username.toLowerCase() === String(actor.username).toLowerCase());
+  if (!user) return { ok: false, message: '用户不存在' };
+  if (!bcrypt.compareSync(oldPassword, user.passwordHash)) return { ok: false, message: '原密码不正确' };
+  user.passwordHash = bcrypt.hashSync(newPassword, 10);
+  pushAccountAudit({ username: user.username }, user.username, '修改密码', {}, {});
+  store.persist();
+  return { ok: true, reloginRequired: true };
+});
+
+/**
+ * 删除账号（仅 CAE室主任）：直接移除账号，与用户名绑定的历史操作信息保留。
+ */
+ipcMain.handle('auth:deleteUser', (_e, payload) => {
+  const actor = store.get().currentUser;
+  if (!actor || actor.role !== 'admin') return { ok: false, message: '仅 CAE室主任 可删除账号' };
+  const name = String((payload && payload.username) || '').trim();
+  if (!name) return { ok: false, message: '请指定要删除的账号' };
+  const data = store.get();
+  const idx = data.users.findIndex((u) => u.username.toLowerCase() === name.toLowerCase());
+  if (idx < 0) return { ok: false, message: '用户不存在' };
+  const user = data.users[idx];
+  if (String(actor.username || '').toLowerCase() === String(user.username).toLowerCase()) {
+    return { ok: false, message: '不能删除当前登录账号' };
+  }
+  // 不能删除最后一个室主任，否则无人能维护账号与权限
+  if (resolveJobRole(user) === 'CAE室主任'
+    && data.users.filter((u) => resolveJobRole(u) === 'CAE室主任').length <= 1) {
+    return { ok: false, message: '至少保留一个 CAE室主任 账号' };
+  }
+  data.users.splice(idx, 1);
+  pushAccountAudit(actor, user.username, '账号删除', {
+    username: user.username,
+    displayName: user.displayName,
+    jobRole: resolveJobRole(user),
+  }, {});
+  store.persist();
+  return { ok: true, message: `已删除账号「${user.displayName}」，历史操作信息保留` };
 });
 
 // ---------- 计算历史 ----------
@@ -1807,6 +1966,7 @@ ipcMain.handle('db:pdfData', async (_e, filePath) => {
 /** 材料库写入：一条记录一个 Parquet 文件 */
 ipcMain.handle('material:write', async (_e, payload) => {
   try {
+    if (IS_STANDARD) return { ok: false, message: '标准版为只读浏览，不允许写入材料库' };
     const { record, fileName, overwrite } = payload || {};
     if (!record || typeof record !== 'object') return { ok: false, message: '材料记录为空' };
     const safeName = path.basename(String(fileName || ''));
@@ -3498,6 +3658,102 @@ ipcMain.handle('feedback:previewAttachment', async (_e, payload) => {
     return { ok: true, ...res };
   } catch (err) {
     return { ok: false, message: String((err && err.message) || err) };
+  }
+});
+
+/* ========================= CAE 任务管理 ========================= */
+// 任务单统一存放在产品数据库下的独立目录，科研版与标准版共用同一份数据
+const UNC_CAE_WORK = `${UNC_ROOT}\\CAE Work Management`;
+const caeWorkStore = require('./caeWorkStore.cjs')({ root: UNC_CAE_WORK });
+
+ipcMain.handle('caeWork:list', async () => {
+  try {
+    let tasks = await caeWorkStore.list();
+    // 旧任务补齐用户名快照：账号重装 / 重新注册后用户ID变化，按唯一姓名匹配补一次用户名
+    try {
+      const users = store.get().users || [];
+      const findByName = (name) => {
+        const key = String(name || '').trim();
+        if (!key) return null;
+        const matches = users.filter(
+          (u) => (u.displayName || u.username) === key || u.username === key,
+        );
+        return matches.length === 1 ? matches[0] : null;
+      };
+      tasks = await caeWorkStore.migrateUserKeys((t) => {
+        const patch = {};
+        if (t.assigneeId && !String(t.assigneeId).startsWith('preset:') && !t.assigneeUsername) {
+          const u = findByName(t.assigneeName);
+          if (u) patch.assigneeUsername = u.username;
+        }
+        if (t.createdById && !t.createdByUsername) {
+          const u = findByName(t.createdByName);
+          if (u) patch.createdByUsername = u.username;
+        }
+        return patch;
+      });
+    } catch (err) {
+      console.warn('补齐任务用户名快照失败：', (err && err.message) || err);
+    }
+    return { ok: true, tasks, root: UNC_CAE_WORK };
+  } catch (err) {
+    return { ok: false, tasks: [], root: UNC_CAE_WORK, message: String((err && err.message) || err) };
+  }
+});
+
+ipcMain.handle('caeWork:save', async (_e, payload) => {
+  try {
+    const task = payload && payload.task;
+    if (!task || !task.id) return { ok: false, message: '任务单数据不完整' };
+    return await caeWorkStore.upsert(task, payload.baseUpdatedAt ? String(payload.baseUpdatedAt) : '');
+  } catch (err) {
+    return { ok: false, message: String((err && err.message) || err) };
+  }
+});
+
+/** 人员岗位：决定附表 12 的岗位定额（室主任维护，全员可读） */
+ipcMain.handle('caeWork:members', async () => {
+  try {
+    return { ok: true, members: await caeWorkStore.listMembers() };
+  } catch (err) {
+    return { ok: false, members: [], message: String((err && err.message) || err) };
+  }
+});
+
+ipcMain.handle('caeWork:saveMember', async (_e, payload) => {
+  try {
+    const member = payload && payload.member;
+    if (!member || !member.username) return { ok: false, message: '缺少账号信息' };
+    return await caeWorkStore.saveMember(member);
+  } catch (err) {
+    return { ok: false, message: String((err && err.message) || err) };
+  }
+});
+
+/** 产品设计师提交的模型统一存放到公共盘的临时目录，供全科室共享 */
+const CAE_MODEL_DIR = `${UNC_CAE_WORK}\\Models`;
+
+ipcMain.handle('caeWork:uploadModel', async (_e, payload) => {
+  try {
+    const srcPath = String((payload && payload.srcPath) || '').trim();
+    if (!srcPath) return { ok: false, message: '未选择模型文件' };
+    const st = await fsp.stat(srcPath);
+    if (!st.isFile()) return { ok: false, message: '所选路径不是文件' };
+    ensureDir(CAE_MODEL_DIR);
+    const base = path.basename(srcPath);
+    // 任务单号作为前缀，便于在公共盘按任务查找；重名时追加时间戳
+    const code = String((payload && payload.code) || '').replace(/[\\/:*?"<>|]/g, '_').trim();
+    const prefix = code ? `${code}_` : '';
+    let target = path.join(CAE_MODEL_DIR, `${prefix}${base}`);
+    if (fs.existsSync(target)) {
+      const ext = path.extname(base);
+      const stem = base.slice(0, base.length - ext.length);
+      target = path.join(CAE_MODEL_DIR, `${prefix}${stem}_${Date.now()}${ext}`);
+    }
+    await fsp.copyFile(srcPath, target);
+    return { ok: true, path: target };
+  } catch (err) {
+    return { ok: false, message: `模型上传失败：${(err && err.message) || err}` };
   }
 });
 

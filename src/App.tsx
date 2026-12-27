@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, type CtrUser, type HistoryEntry, type Project } from './api';
 import { getFormula } from './formula/registry';
 import { recordRecent } from './formula/library';
@@ -9,6 +9,7 @@ import { setActiveWovenTubeCalib } from './domains/acoustics/wovenTubeSilencer';
 import { setActiveHelmholtzCalib } from './domains/acoustics/helmholtzMuffler';
 import { paramsToHelmholtzCalib } from './ai/calibration/adapters/helmholtz';
 import { clearUnsaved, isUnsaved, runSaveHandler } from './unsaved';
+import { JOB_ROLE_DUTY, canUseCaeModule, resolveJobRole, type CaeModule } from './roles';
 // 登录页保持同步加载（首屏必须立即可用）；其余页面统一懒加载，见 pages/lazyPages.tsx
 import { LoginPage } from './pages/LoginPage';
 import {
@@ -16,6 +17,7 @@ import {
   CaeAiAbaqusPage,
   CaeReportsPage,
   CaeSearchPage,
+  CaeWorkPage,
   CalculatorPage,
   ComparePanel,
   DatabasePage,
@@ -30,6 +32,7 @@ import {
   LibraryPage,
   MaterialsImportPage,
   MaterialsSearchPage,
+  MaterialProcessPage,
   PageLoading,
   ProductLibraryPage,
   ProjectCheckPage,
@@ -43,7 +46,7 @@ import {
   TrainingSearchPage,
 } from './pages/lazyPages';
 
-type Page = 'home' | 'projects' | 'library' | 'calc' | 'history' | 'projectCheck' | 'testsImport' | 'testsSearch' | 'lab' | 'caeImport' | 'caeSearch' | 'materialImport' | 'materialSearch' | 'fmeaImport' | 'fmeaSearch' | 'trainingImport' | 'trainingSearch' | 'theoryImport' | 'theorySearch' | 'productLib' | 'kbeStdImport' | 'kbeStdSearch' | 'kbeGdImport' | 'kbeGdSearch' | 'kbeLlImport' | 'kbeLlSearch' | 'kbePtImport' | 'kbePtSearch' | 'db' | 'compare' | 'aiOptimize' | 'caeAbaqus' | 'settings' | 'feedback';
+type Page = 'home' | 'projects' | 'library' | 'calc' | 'history' | 'projectCheck' | 'testsImport' | 'testsSearch' | 'lab' | 'caeImport' | 'caeSearch' | 'caeAssign' | 'caeManage' | 'caeDemand' | 'materialImport' | 'materialSearch' | 'materialProcess' | 'fmeaImport' | 'fmeaSearch' | 'trainingImport' | 'trainingSearch' | 'theoryImport' | 'theorySearch' | 'productLib' | 'kbeStdImport' | 'kbeStdSearch' | 'kbeGdImport' | 'kbeGdSearch' | 'kbeLlImport' | 'kbeLlSearch' | 'kbePtImport' | 'kbePtSearch' | 'db' | 'compare' | 'aiOptimize' | 'caeAbaqus' | 'settings' | 'feedback';
 
 interface NavLeaf { key: Page; label: string; icon?: string }
 /** 分组可嵌套：如「产品验证」下的「试验报告」子分组 */
@@ -52,6 +55,23 @@ type NavItem = NavGroup | NavLeaf;
 
 const NAV: NavItem[] = [
   { key: 'home', label: '工作台', icon: '⌂' },
+  {
+    key: 'work',
+    label: '工作管理',
+    icon: '🗂',
+    children: [
+      {
+        key: 'caeWorkGroup',
+        label: 'CAE任务管理',
+        icon: '◈',
+        children: [
+          { key: 'caeAssign', label: '任务分配', icon: '⚑' },
+          { key: 'caeManage', label: '任务管理', icon: '≡' },
+          { key: 'caeDemand', label: '任务需求', icon: '✎' },
+        ],
+      },
+    ],
+  },
   { key: 'projects', label: '项目管理', icon: '▤' },
   {
     key: 'theory',
@@ -93,6 +113,7 @@ const NAV: NavItem[] = [
     icon: '◫',
     children: [
       { key: 'materialImport', label: '材料数据导入', icon: '⇪' },
+      { key: 'materialProcess', label: '材料数据处理', icon: '↯' },
       { key: 'materialSearch', label: '材料检索', icon: '🔍' },
     ],
   },
@@ -187,7 +208,7 @@ const NAV: NavItem[] = [
 
 /** 标准版不提供的导入 / 校准类页面（知识经验库四类资料在标准版只读，保护原始资料） */
 const STANDARD_HIDDEN_PAGES = new Set<Page>([
-  'testsImport', 'lab', 'caeImport', 'materialImport', 'fmeaImport',
+  'testsImport', 'lab', 'caeImport', 'caeAssign', 'materialImport', 'fmeaImport',
   'trainingImport', 'theoryImport', 'kbeStdImport', 'kbeGdImport', 'kbeLlImport', 'kbePtImport',
   'aiOptimize', // AI 公式优化模块（含标定引擎、分阶段拟合、不确定度分析）
 ]);
@@ -243,6 +264,31 @@ const APP_NAV: NavItem[] = IS_MATERIAL
     ? standardNav(NAV)
     : NAV;
 
+/** CAE任务管理子模块页面 → 权限项 */
+const CAE_PAGE_MODULE: Partial<Record<Page, CaeModule>> = {
+  caeAssign: 'assign',
+  caeManage: 'manage',
+  caeDemand: 'demand',
+};
+
+/** 按岗位角色裁剪导航：隐藏无权访问的 CAE 子模块，分组为空时一并移除 */
+function roleNav(items: NavItem[], user: CtrUser): NavItem[] {
+  const out: NavItem[] = [];
+  for (const item of items) {
+    if (!('children' in item)) {
+      const need = CAE_PAGE_MODULE[item.key as Page];
+      if (need && !canUseCaeModule(user, need)) continue;
+      out.push(item);
+      continue;
+    }
+    // CAE任务管理分组：只保留有权限的子模块
+    const children = roleNav(item.children, user);
+    if (children.length === 0) continue;
+    out.push({ ...item, children });
+  }
+  return out;
+}
+
 /** 某页面是否属于某个父组（决定组级高亮，支持多级嵌套） */
 function groupContains(group: NavGroup, p: Page): boolean {
   return group.children.some((c) => {
@@ -283,6 +329,14 @@ export function App() {
   const [exitPrompt, setExitPrompt] = useState<'logout' | 'close' | null>(null);
   const [exitBusy, setExitBusy] = useState(false);
   const [exitMsg, setExitMsg] = useState('');
+
+  // 按岗位角色裁剪导航；直接跳到无权页面时退回工作台
+  const navItems = useMemo(() => (user ? roleNav(APP_NAV, user) : APP_NAV), [user]);
+  useEffect(() => {
+    if (!user) return;
+    const need = CAE_PAGE_MODULE[page];
+    if (need && !canUseCaeModule(user, need)) setPage('home');
+  }, [user, page]);
 
   // 监听审批请求（仅标准版 + 审批人账号生效）
   useEffect(() => {
@@ -484,6 +538,12 @@ export function App() {
     setExitMsg('');
   };
 
+  /** 账号信息或密码修改后强制退出，要求重新登录 */
+  const forceLogout = useCallback(() => {
+    clearUnsaved();
+    setUser(null);
+  }, []);
+
   /** 顶部栏「退出登录」：不存在未保存修改时直接回到登录页 */
   const requestLogout = () => {
     if (exitBusy) return;
@@ -560,7 +620,11 @@ export function App() {
     lab: '实验数据入库与模型校准',
     caeImport: 'CAE报告导入',
     caeSearch: 'CAE报告检索',
+    caeAssign: 'CAE任务管理 · 任务分配',
+    caeManage: 'CAE任务管理 · 任务管理',
+    caeDemand: 'CAE任务管理 · 任务需求',
     materialImport: '材料数据导入',
+    materialProcess: '材料数据处理',
     materialSearch: '材料检索',
     fmeaImport: 'FMEA 导入',
     fmeaSearch: 'FMEA 检索',
@@ -638,7 +702,7 @@ export function App() {
             <div className="sb-product">{BRAND.productShort}</div>
           </div>
         </div>
-        <nav className="sidebar-nav">{renderNavItems(APP_NAV, 0)}</nav>
+        <nav className="sidebar-nav">{renderNavItems(navItems, 0)}</nav>
         <div className="sidebar-footer">
           <div className="sf-version">
             v{BRAND.version}
@@ -674,7 +738,9 @@ export function App() {
               </>
             )}
             <span className="tu-name">{user.displayName || user.username}</span>
-            <span className="tu-role">{user.role === 'admin' ? '管理员' : '工程师'}</span>
+            <span className="tu-role" title={JOB_ROLE_DUTY[resolveJobRole(user)]}>
+              {resolveJobRole(user)}
+            </span>
             <button className="btn-link" onClick={requestLogout}>
               退出登录
             </button>
@@ -740,7 +806,16 @@ export function App() {
           {page === 'lab' && <LabPage user={user} />}
           {page === 'caeImport' && <CaeReportsPage user={user} currentProject={currentProject} />}
           {page === 'caeSearch' && <CaeSearchPage user={user} />}
+          {(page === 'caeAssign' || page === 'caeManage' || page === 'caeDemand') && (
+            <CaeWorkPage
+              user={user}
+              projects={projects}
+              currentProject={currentProject}
+              mode={page === 'caeAssign' ? 'assign' : page === 'caeManage' ? 'manage' : 'demand'}
+            />
+          )}
           {page === 'materialImport' && <MaterialsImportPage user={user} />}
+          {page === 'materialProcess' && <MaterialProcessPage user={user} />}
           {page === 'materialSearch' && <MaterialsSearchPage user={user} />}
           {page === 'fmeaImport' && <FmeaImportPage user={user} />}
           {page === 'fmeaSearch' && <FmeaSearchPage user={user} onOpenImport={() => setPage('fmeaImport')} />}
@@ -763,7 +838,7 @@ export function App() {
           )}
           {page === 'aiOptimize' && <AiOptimizePage user={user} onBack={() => setPage('home')} />}
           {page === 'caeAbaqus' && <CaeAiAbaqusPage onExit={() => setPage('home')} />}
-          {page === 'settings' && <SettingsPage user={user} />}
+          {page === 'settings' && <SettingsPage user={user} onForceLogout={forceLogout} />}
           {page === 'feedback' && <FeedbackPage user={user} />}
           </Suspense>
         </main>

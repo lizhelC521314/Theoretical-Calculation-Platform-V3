@@ -9,6 +9,11 @@ const bridge = {
     login: (p) => ipcRenderer.invoke('auth:login', p),
     list: () => ipcRenderer.invoke('auth:list'),
     updateFmeaProfile: (p) => ipcRenderer.invoke('auth:updateFmeaProfile', p),
+    updateUser: (p) => ipcRenderer.invoke('auth:updateUser', p),
+    setUserStatus: (p) => ipcRenderer.invoke('auth:setUserStatus', p),
+    adminResetPassword: (p) => ipcRenderer.invoke('auth:adminResetPassword', p),
+    changePassword: (p) => ipcRenderer.invoke('auth:changePassword', p),
+    deleteUser: (p) => ipcRenderer.invoke('auth:deleteUser', p),
   },
   history: {
     save: (r) => ipcRenderer.invoke('history:save', r),
@@ -143,6 +148,15 @@ const bridge = {
     create: (p) => ipcRenderer.invoke('feedback:create', p),
     update: (p) => ipcRenderer.invoke('feedback:update', p),
     previewAttachment: (p) => ipcRenderer.invoke('feedback:previewAttachment', p),
+  },
+  caeWork: {
+    /** CAE 任务管理：任务单列表 / 新增或更新一条任务单 */
+    list: () => ipcRenderer.invoke('caeWork:list'),
+    save: (p) => ipcRenderer.invoke('caeWork:save', p),
+    /** 人员岗位（附表 12 岗位定额） */
+    members: () => ipcRenderer.invoke('caeWork:members'),
+    saveMember: (p) => ipcRenderer.invoke('caeWork:saveMember', p),
+    uploadModel: (p) => ipcRenderer.invoke('caeWork:uploadModel', p),
   },
   app: {
     info: () => ipcRenderer.invoke('app:info'),

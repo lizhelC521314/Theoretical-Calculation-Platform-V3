@@ -5,12 +5,18 @@ import type { CalibrationRecord } from './ai/calibration/types';
 import type { FmeaClearance, FmeaRole } from './report/fmeaPermissions';
 import type { FmeaNoticeItem } from './report/fmeaNotice';
 import type { FmeaExportLog } from './report/fmeaExport';
+import type { CaeMember, CaeTask } from './caeWork/types';
+import type { JobRole } from './roles';
 
 export interface CtrUser {
   id: string;
   username: string;
   displayName: string;
   role: 'admin' | 'engineer';
+  /** 岗位角色（注册时选择），缺省按旧账号规则推导 */
+  jobRole?: JobRole;
+  /** 账号已暂停（无法登录，仅 CAE室主任 可暂停/启用） */
+  suspended?: boolean;
   /** FMEA 库角色（缺省由账号角色推导：管理员→库管理员，其余→分析师） */
   fmeaRole?: FmeaRole;
   /** 可访问的最高密级（缺省由账号角色推导：管理员→机密，其余→内部） */
@@ -192,9 +198,19 @@ export interface CtrApi {
   auth: {
     status(): Promise<{ hasAdmin: boolean; userCount: number }>;
     remembered(): Promise<RememberedLogin>;
-    register(p: { username: string; password: string; displayName?: string }): Promise<AuthResult>;
+    register(p: { username: string; password: string; displayName?: string; jobRole: JobRole }): Promise<AuthResult>;
     login(p: LoginRequest): Promise<AuthResult>;
     list(): Promise<CtrUser[]>;
+    /** 修改用户信息与岗位角色（仅 CAE室主任 可调用）；修改后须重新登录 */
+    updateUser(p: { username: string; displayName?: string; jobRole: JobRole }): Promise<{ ok: boolean; message?: string; user?: CtrUser; reloginRequired?: boolean }>;
+    /** 暂停 / 启用账号（仅 CAE室主任 可调用） */
+    setUserStatus(p: { username: string; suspended: boolean }): Promise<{ ok: boolean; message?: string; user?: CtrUser; reloginRequired?: boolean }>;
+    /** 删除账号（仅 CAE室主任 可调用）；历史操作信息保留 */
+    deleteUser(p: { username: string }): Promise<{ ok: boolean; message?: string }>;
+    /** 重置指定账号密码（仅 CAE室主任 可调用） */
+    adminResetPassword(p: { username: string; newPassword: string }): Promise<{ ok: boolean; message?: string; reloginRequired?: boolean }>;
+    /** 本人修改密码；修改后须重新登录 */
+    changePassword(p: { oldPassword: string; newPassword: string }): Promise<{ ok: boolean; message?: string; reloginRequired?: boolean }>;
     /** 修改指定用户的 FMEA 角色与密级（仅管理员可调用） */
     updateFmeaProfile(p: {
       username: string;
@@ -531,6 +547,20 @@ export interface CtrApi {
     }): Promise<{ ok: boolean; record?: FeedbackRecord; message?: string }>;
     previewAttachment(p: { id: string; storedName: string }): Promise<{ ok: boolean; dataUrl?: string; mime?: string; message?: string }>;
   };
+  /** CAE 任务管理：任务单、派工、接单、审核、验收、归档 */
+  caeWork: {
+    list(): Promise<{ ok: boolean; tasks: CaeTask[]; root?: string; message?: string }>;
+    /** 新增或更新一条任务单；baseUpdatedAt 用于并发冲突校验 */
+    save(p: {
+      task: CaeTask;
+      baseUpdatedAt?: string;
+    }): Promise<{ ok: boolean; task?: CaeTask; conflict?: boolean; message?: string }>;
+    /** 人员岗位设置（决定附表 12 岗位定额） */
+    members(): Promise<{ ok: boolean; members: CaeMember[]; message?: string }>;
+    saveMember(p: { member: CaeMember }): Promise<{ ok: boolean; member?: CaeMember; message?: string }>;
+    /** 将所选模型复制到公共盘临时目录，返回可共享的路径 */
+    uploadModel(p: { srcPath: string; code?: string }): Promise<{ ok: boolean; path?: string; message?: string }>;
+  };
   app: {
     info(): Promise<{ version: string; dataDir: string }>;
     /** 桌面版：用系统默认程序打开文件（支持 UNC 路径） */
@@ -830,6 +860,7 @@ const demoUser: CtrUser = {
   username: 'demo',
   displayName: '演示用户',
   role: 'engineer',
+  jobRole: 'CAE工程师',
   fmeaRole: '分析师',
   clearance: '内部',
   createdAt: new Date().toISOString(),
@@ -845,6 +876,8 @@ const mem = {
   calibrations: [] as CalibrationRecord[],
   feedback: [] as FeedbackRecord[],
   feedbackSeq: 0,
+  caeTasks: [] as CaeTask[],
+  caeMembers: [] as CaeMember[],
 };
 
 const fallback: CtrApi = {
@@ -857,6 +890,11 @@ const fallback: CtrApi = {
         ? { ok: true, user: demoUser }
         : { ok: false, message: '演示账号：demo / 123456' },
     list: async () => [demoUser],
+    updateUser: async () => ({ ok: false, message: '浏览器调试模式不支持修改用户' }),
+    setUserStatus: async () => ({ ok: false, message: '浏览器调试模式不支持暂停账号' }),
+    deleteUser: async () => ({ ok: false, message: '浏览器调试模式不支持删除账号' }),
+    adminResetPassword: async () => ({ ok: false, message: '浏览器调试模式不支持重置密码' }),
+    changePassword: async () => ({ ok: false, message: '浏览器调试模式不支持修改密码' }),
     updateFmeaProfile: async () => ({ ok: false, message: '浏览器调试模式不支持修改权限' }),
   },
   history: {
@@ -1062,6 +1100,29 @@ const fallback: CtrApi = {
       return { ok: true, record: r };
     },
     previewAttachment: async () => ({ ok: false, message: '浏览器调试模式无附件' }),
+  },
+  caeWork: {
+    list: async () => ({ ok: true, tasks: mem.caeTasks, root: '(浏览器调试)' }),
+    save: async ({ task, baseUpdatedAt }) => {
+      const idx = mem.caeTasks.findIndex((t) => t.id === task.id);
+      if (idx >= 0) {
+        if (baseUpdatedAt && mem.caeTasks[idx].updatedAt !== baseUpdatedAt) {
+          return { ok: false, conflict: true, message: '该任务单已被他人更新，请刷新后重试' };
+        }
+        mem.caeTasks[idx] = task;
+      } else {
+        mem.caeTasks.push(task);
+      }
+      return { ok: true, task };
+    },
+    members: async () => ({ ok: true, members: mem.caeMembers }),
+    saveMember: async ({ member }) => {
+      const idx = mem.caeMembers.findIndex((m) => m.username === member.username);
+      if (idx >= 0) mem.caeMembers[idx] = member;
+      else mem.caeMembers.push(member);
+      return { ok: true, member };
+    },
+    uploadModel: async () => ({ ok: false, message: '浏览器调试模式不支持上传模型' }),
   },
   app: {
     info: async () => ({ version: '0.1.0-browser', dataDir: '(浏览器调试)' }),

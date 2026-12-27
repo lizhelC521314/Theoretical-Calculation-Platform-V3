@@ -3,6 +3,13 @@ import { api, type BackupFile, type CtrUser, type LicenseInfo } from '../api';
 import { BRAND } from '../branding';
 import { EDITION_LABEL, IS_STANDARD } from '../edition';
 import {
+  JOB_ROLES,
+  JOB_ROLE_DUTY,
+  isCaeLeader,
+  resolveJobRole,
+  type JobRole,
+} from '../roles';
+import {
   FMEA_CLEARANCES,
   FMEA_ROLE_META,
   FMEA_ROLES,
@@ -12,7 +19,7 @@ import {
   type FmeaRole,
 } from '../report/fmeaPermissions';
 
-export function SettingsPage({ user }: { user: CtrUser }) {
+export function SettingsPage({ user, onForceLogout }: { user: CtrUser; onForceLogout: () => void }) {
   const [lic, setLic] = useState<LicenseInfo | null>(null);
   const [code, setCode] = useState('');
   const [msg, setMsg] = useState('');
@@ -24,13 +31,29 @@ export function SettingsPage({ user }: { user: CtrUser }) {
   const [backupMsg, setBackupMsg] = useState('');
 
   // FMEA 权限（仅管理员可维护：角色 + 密级）
-  const isAdmin = user.role === 'admin';
+  const isAdmin = isCaeLeader(user);
   const [users, setUsers] = useState<CtrUser[]>([]);
   const [profiles, setProfiles] = useState<
     Record<string, { fmeaRole: FmeaRole; clearance: FmeaClearance; scopeText: string }>
   >({});
   const [profileBusy, setProfileBusy] = useState('');
   const [profileMsg, setProfileMsg] = useState('');
+
+  // 账号管理（仅 CAE室主任 可维护：修改、角色分配、暂停、重置密码、删除）
+  const [roleDraft, setRoleDraft] = useState<Record<string, JobRole>>({});
+  const [nameDraft, setNameDraft] = useState<Record<string, string>>({});
+  const [roleBusy, setRoleBusy] = useState('');
+  const [roleMsg, setRoleMsg] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState('');
+  const [statusBusy, setStatusBusy] = useState('');
+  const [resetBusy, setResetBusy] = useState('');
+
+  // 本人修改密码
+  const [oldPassword, setOldPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwdBusy, setPwdBusy] = useState(false);
+  const [pwdMsg, setPwdMsg] = useState('');
 
   const loadUsers = async () => {
     try {
@@ -89,6 +112,149 @@ export function SettingsPage({ user }: { user: CtrUser }) {
       setProfileMsg(`保存失败：${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setProfileBusy('');
+    }
+  };
+
+  /** 需要重新登录时的统一提示：改的是自己则立即退出 */
+  const handleRelogin = (username: string, message: string) => {
+    if (username.toLowerCase() === user.username.toLowerCase()) {
+      window.alert(`${message}\n请重新登录。`);
+      onForceLogout();
+      return;
+    }
+    setRoleMsg(message);
+  };
+
+  /** 保存用户信息与岗位角色（仅 CAE室主任） */
+  const saveUser = async (u: CtrUser) => {
+    const jobRole = roleDraft[u.username] ?? resolveJobRole(u);
+    const displayName = (nameDraft[u.username] ?? u.displayName).trim();
+    setRoleBusy(u.username);
+    setRoleMsg('');
+    try {
+      const res = await api.auth.updateUser({ username: u.username, displayName, jobRole });
+      if (res.ok) {
+        await loadUsers();
+        setRoleDraft((prev) => {
+          const next = { ...prev };
+          delete next[u.username];
+          return next;
+        });
+        setNameDraft((prev) => {
+          const next = { ...prev };
+          delete next[u.username];
+          return next;
+        });
+        handleRelogin(u.username, `已保存「${u.username}」的修改，该账号需重新登录后生效`);
+      } else {
+        setRoleMsg(res.message || '保存失败');
+      }
+    } catch (e) {
+      setRoleMsg(`保存失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setRoleBusy('');
+    }
+  };
+
+  /** 暂停 / 启用账号（仅 CAE室主任） */
+  const toggleStatus = async (u: CtrUser) => {
+    const next = !u.suspended;
+    if (next && !window.confirm(`确定暂停账号「${u.displayName}（${u.username}）」？暂停后该账号无法登录。`)) {
+      return;
+    }
+    setStatusBusy(u.username);
+    setRoleMsg('');
+    try {
+      const res = await api.auth.setUserStatus({ username: u.username, suspended: next });
+      if (res.ok) {
+        await loadUsers();
+        setRoleMsg(next ? `已暂停「${u.username}」，该账号需重新登录时将无法登录` : `已启用「${u.username}」`);
+      } else {
+        setRoleMsg(res.message || '操作失败');
+      }
+    } catch (e) {
+      setRoleMsg(`操作失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setStatusBusy('');
+    }
+  };
+
+  /** 重置指定账号密码（仅 CAE室主任） */
+  const resetPassword = async (u: CtrUser) => {
+    const pwd = window.prompt(`为「${u.displayName}（${u.username}）」设置新密码（至少 6 位）：`);
+    if (pwd === null) return;
+    setResetBusy(u.username);
+    setRoleMsg('');
+    try {
+      const res = await api.auth.adminResetPassword({ username: u.username, newPassword: pwd });
+      if (res.ok) {
+        if (u.username.toLowerCase() === user.username.toLowerCase()) {
+          window.alert('密码已重置，请重新登录。');
+          onForceLogout();
+          return;
+        }
+        setRoleMsg(`已重置「${u.username}」的密码，该账号需重新登录`);
+      } else {
+        setRoleMsg(res.message || '重置失败');
+      }
+    } catch (e) {
+      setRoleMsg(`重置失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setResetBusy('');
+    }
+  };
+
+  /** 删除账号（仅 CAE室主任）：历史操作信息保留 */
+  const deleteUser = async (u: CtrUser) => {
+    const ok = window.confirm(
+      `确定删除账号「${u.displayName}（${u.username}）」？\n\n删除后该账号无法登录，与用户名绑定的历史操作信息保留。`,
+    );
+    if (!ok) return;
+    setDeleteBusy(u.username);
+    setRoleMsg('');
+    try {
+      const res = await api.auth.deleteUser({ username: u.username });
+      if (res.ok) {
+        setRoleMsg(res.message || `已删除「${u.username}」`);
+        await loadUsers();
+      } else {
+        setRoleMsg(res.message || '删除失败');
+      }
+    } catch (e) {
+      setRoleMsg(`删除失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setDeleteBusy('');
+    }
+  };
+
+  /** 本人修改密码：成功后必须重新登录 */
+  const changeOwnPassword = async () => {
+    if (!oldPassword) {
+      setPwdMsg('请输入原密码');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPwdMsg('新密码至少 6 个字符');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwdMsg('两次输入的新密码不一致');
+      return;
+    }
+    setPwdBusy(true);
+    setPwdMsg('');
+    try {
+      const res = await api.auth.changePassword({ oldPassword, newPassword });
+      if (res.ok) {
+        window.alert('密码已修改，请重新登录。');
+        onForceLogout();
+      } else {
+        setPwdMsg(res.message || '修改失败');
+      }
+    } catch (e) {
+      setPwdMsg(`修改失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setPwdBusy(false);
     }
   };
 
@@ -312,8 +478,8 @@ export function SettingsPage({ user }: { user: CtrUser }) {
           <b>{user.displayName}</b>
         </div>
         <div className="kv">
-          <span>角色</span>
-          <b>{user.role === 'admin' ? '管理员' : '工程师'}</b>
+          <span>岗位角色</span>
+          <b>{resolveJobRole(user)}</b>
         </div>
         <div className="kv">
           <span>FMEA 角色</span>
@@ -397,6 +563,126 @@ export function SettingsPage({ user }: { user: CtrUser }) {
           {profileMsg && <div className="license-msg">{profileMsg}</div>}
         </section>
       )}
+
+      {isAdmin && (
+        <section className="settings-card">
+          <h3>账号与岗位角色</h3>
+          <p className="settings-hint">
+            CAE室主任拥有全部权限，并负责所有账号的删除、暂停、修改与角色分配；
+            其余人员只能注册账号并修改自己的密码。任何用户信息或密码修改后，该账号必须退出并重新登录。
+          </p>
+          <p className="settings-hint">
+            岗位角色决定可访问的功能：产品工程师可提交任务需求；CAE工程师可处理任务管理；
+            技术部长、技术总工为标准版本权限。至少保留一个 CAE室主任。
+          </p>
+          {users.length === 0 ? (
+            <p className="settings-hint">暂无用户</p>
+          ) : (
+            users.map((u) => {
+              const cur = roleDraft[u.username] ?? resolveJobRole(u);
+              return (
+                <div className="fmea-perm-row" key={u.username} style={{ flexWrap: 'wrap' }}>
+                  <span className="fmea-perm-user" title={u.username}>
+                    {u.displayName}
+                    <span className="small muted">（{u.username}）</span>
+                    {u.suspended && (
+                      <span className="small" style={{ color: '#c43434', marginLeft: 6 }}>
+                        已暂停
+                      </span>
+                    )}
+                  </span>
+                  <input
+                    className="tu-project"
+                    value={nameDraft[u.username] ?? u.displayName}
+                    placeholder="姓名"
+                    title="姓名（显示名）"
+                    onChange={(e) =>
+                      setNameDraft((prev) => ({ ...prev, [u.username]: e.target.value }))
+                    }
+                  />
+                  <select
+                    className="tu-project"
+                    value={cur}
+                    title={JOB_ROLE_DUTY[cur]}
+                    onChange={(e) =>
+                      setRoleDraft((prev) => ({ ...prev, [u.username]: e.target.value as JobRole }))
+                    }
+                  >
+                    {JOB_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="btn-primary sm"
+                    onClick={() => saveUser(u)}
+                    disabled={roleBusy === u.username}
+                  >
+                    {roleBusy === u.username ? '保存中…' : '保存'}
+                  </button>
+                  <button
+                    className="btn-secondary sm"
+                    onClick={() => toggleStatus(u)}
+                    disabled={statusBusy === u.username || u.username === user.username}
+                    title={u.username === user.username ? '不能暂停当前登录账号' : '暂停 / 启用账号'}
+                  >
+                    {statusBusy === u.username ? '处理中…' : u.suspended ? '启用' : '暂停'}
+                  </button>
+                  <button
+                    className="btn-secondary sm"
+                    onClick={() => resetPassword(u)}
+                    disabled={resetBusy === u.username}
+                  >
+                    {resetBusy === u.username ? '重置中…' : '重置密码'}
+                  </button>
+                  <button
+                    className="btn-danger sm"
+                    onClick={() => deleteUser(u)}
+                    disabled={deleteBusy === u.username || u.username === user.username}
+                    title={u.username === user.username ? '不能删除当前登录账号' : '删除账号（历史操作信息保留）'}
+                  >
+                    {deleteBusy === u.username ? '删除中…' : '删除'}
+                  </button>
+                </div>
+              );
+            })
+          )}
+          {roleMsg && <div className="license-msg">{roleMsg}</div>}
+        </section>
+      )}
+
+      <section className="settings-card">
+        <h3>修改密码</h3>
+        <p className="settings-hint">修改成功后需要重新登录；新密码至少 6 位。</p>
+        <div className="license-form">
+          <input
+            type="password"
+            value={oldPassword}
+            onChange={(e) => setOldPassword(e.target.value)}
+            placeholder="原密码"
+            autoComplete="current-password"
+          />
+          <input
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="新密码（至少 6 位）"
+            autoComplete="new-password"
+          />
+          <input
+            type="password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="确认新密码"
+            autoComplete="new-password"
+          />
+          <button className="btn-primary sm" onClick={changeOwnPassword} disabled={pwdBusy}>
+            {pwdBusy ? '提交中…' : '修改密码'}
+          </button>
+        </div>
+        {pwdMsg && <div className="license-msg">{pwdMsg}</div>}
+      </section>
       <section className="settings-card">
         <h3>软件授权</h3>
         <div className="kv">

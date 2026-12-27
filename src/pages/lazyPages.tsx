@@ -41,6 +41,8 @@ export const CaeReportsPage = lazy(() =>
 
 export const CaeSearchPage = lazy(() => import('./CaeSearchPage').then((m) => ({ default: m.CaeSearchPage })));
 
+export const CaeWorkPage = lazy(() => import('./CaeWorkPage').then((m) => ({ default: m.CaeWorkPage })));
+
 export const LabPage = lazy(() => import('./LabPage').then((m) => ({ default: m.LabPage })));
 
 export const DatabasePage = lazy(() => import('./DatabasePage').then((m) => ({ default: m.DatabasePage })));
@@ -51,6 +53,10 @@ export const MaterialsImportPage = lazy(() =>
 
 export const MaterialsSearchPage = lazy(() =>
   import('./MaterialsSearchPage').then((m) => ({ default: m.MaterialsSearchPage })),
+);
+
+export const MaterialProcessPage = lazy(() =>
+  import('./MaterialProcessPage').then((m) => ({ default: m.MaterialProcessPage })),
 );
 
 export const FmeaImportPage = lazy(() => import('./FmeaImportPage').then((m) => ({ default: m.FmeaImportPage })));

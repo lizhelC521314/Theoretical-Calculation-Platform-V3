@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, isDesktop, type CtrUser } from '@app/api';
+import { JOB_ROLES, JOB_ROLE_DUTY, type JobRole } from '../roles';
 import { BRAND } from '../branding';
 
 interface Props {
@@ -18,8 +19,19 @@ export function LoginPage({ onLogin, content }: Props) {
   const [rememberUsername, setRememberUsername] = useState(false);
   const [rememberPassword, setRememberPassword] = useState(false);
   const [displayName, setDisplayName] = useState('');
+  const [jobRole, setJobRole] = useState<JobRole | ''>('');
+  const [userCount, setUserCount] = useState(0);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // 首次初始化必须创建 CAE室主任 账号，进入注册时将角色固定为该值
+  useEffect(() => {
+    if (mode !== 'register' || !isDesktop) return;
+    api.auth.status().then((s) => {
+      setUserCount(s.userCount);
+      if (s.userCount === 0) setJobRole('CAE室主任');
+    }).catch(() => setUserCount(1));
+  }, [mode]);
 
   useEffect(() => {
     if (!isDesktop) return;
@@ -52,7 +64,11 @@ export function LoginPage({ onLogin, content }: Props) {
     setMsg('');
     try {
       if (mode === 'register') {
-        const reg = await api.auth.register({ username, password, displayName });
+        if (!jobRole) {
+          setMsg('请选择岗位角色');
+          return;
+        }
+        const reg = await api.auth.register({ username, password, displayName, jobRole });
         if (!reg.ok) {
           setMsg(reg.message ?? '注册失败');
           return;
@@ -89,7 +105,9 @@ export function LoginPage({ onLogin, content }: Props) {
           <p className="login-sub">
             {mode === 'login'
               ? '请使用公司分配的账号登录'
-              : '首次使用请创建管理员账号（密码至少 6 位）'}
+              : userCount === 0
+                ? '首次使用请创建 CAE室主任 账号（密码至少 6 位）'
+                : '请选择岗位角色后创建账号（密码至少 6 位）'}
           </p>
 
           <label className="field">
@@ -111,6 +129,30 @@ export function LoginPage({ onLogin, content }: Props) {
                 placeholder="真实姓名（用于账号显示）"
               />
             </label>
+          )}
+          {mode === 'register' && (
+            <label className="field">
+              <span>岗位角色 *</span>
+              <select
+                value={jobRole}
+                disabled={userCount === 0}
+                onChange={(e) => setJobRole(e.target.value as JobRole)}
+              >
+                <option value="">请选择岗位角色</option>
+                {JOB_ROLES.map((role) => (
+                  <option key={role} value={role}>{role}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {mode === 'register' && (
+            <div className="login-remember-note">
+              {userCount === 0
+                ? '首次初始化固定创建 CAE室主任 账号（拥有全部权限）'
+                : jobRole
+                  ? `权限说明：${JOB_ROLE_DUTY[jobRole]}`
+                  : '角色决定可访问的模块，注册后由 CAE室主任 在设置页调整'}
+            </div>
           )}
           <label className="field">
             <span>密码</span>
